@@ -1,0 +1,45 @@
+name: build
+
+on:
+  push:
+    branches: [main, master]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: chickensoft-games/setup-godot@v2
+        with:
+          version: 4.5.2
+          use-dotnet: false
+
+      - name: Build
+        run: ./build.sh
+
+      - name: Verify checksum
+        run: cd dist && sha256sum -c ./*.pck.sha256
+
+      - name: Upload the pack (branch builds)
+        if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: chat_commands-${{ github.sha }}
+          path: |
+            dist/*.pck
+            dist/*.pck.sha256
+
+      - name: Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/*.pck
+            dist/*.pck.sha256
+          generate_release_notes: true

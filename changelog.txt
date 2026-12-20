@@ -1,0 +1,5 @@
+v1.0.0
+- New: slash `/` commands in the normal desktop chat box, with autocomplete, argument suggestions, source hints, and command output above chat.
+- New: `/` opens chat from gameplay with `/` prefilled; chat stays focused after commands so another command or normal message can be typed immediately.
+- New: typed command framework and `api.gd` so other mods can register commands with validated arguments, defaults, autocomplete, and positional callables.
+- Included: all debug-console commands (including help-listed commands from other mods), combined `/help`, scrollable output, and a 7-row autocomplete window.

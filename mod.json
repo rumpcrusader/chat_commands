@@ -1,0 +1,10 @@
+{
+	"id": "chat_commands",
+	"name": "Chat Commands",
+	"version": "1.0.0",
+	"author": "Anon",
+	"description": "Type /commands in normal desktop chat. Commands come from the debug console (including commands added by other mods), with autocomplete and command output shown above chat.",
+	"game_version": "0.4.0.1-maredev",
+	"api": 1,
+	"entry": "res://mods/chat_commands/main.gd"
+}
