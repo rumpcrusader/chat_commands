@@ -3,7 +3,8 @@ extends Node
 ## Suggestions come from the debug console's help output (including mod commands) and from
 ## commands registered through api.gd. Registered commands run their callables; other commands
 ## delegate to Settings.debug_console so behaviour matches the console and its mod wrappers.
-## Non-command messages keep the chat box's own submit path. Only while developer tools are on.
+## Non-command messages keep the chat box's own submit path. Developer tools only control
+## whether debug-only commands are included.
 
 const COMMANDS := preload("res://mods/chat_commands/commands.gd")
 const OVERLAY := preload("res://mods/chat_commands/overlay.gd")
@@ -128,7 +129,6 @@ func _process(_delta: float) -> void:
 	if _attachments.is_empty():
 		set_process(false)
 		return
-	var enabled: bool = DEV.enabled()
 	for chat: Variant in _attachments.keys():
 		var dlg: ChatAttachment = _attachments.get(chat)
 		if dlg == null or not is_instance_valid(dlg.chat) or not is_instance_valid(dlg.overlay):
@@ -136,9 +136,9 @@ func _process(_delta: float) -> void:
 		var chat_visible: bool = bool(dlg.chat.visible)
 		if chat_visible and not dlg.chat_was_visible:
 			dlg.overlay.call("reset_session")
-			if enabled and is_instance_valid(dlg.field):
+			if is_instance_valid(dlg.field):
 				_on_text_changed((dlg.field as LineEdit).text, chat)
-		if not enabled or not chat_visible:
+		if not chat_visible:
 			if bool(dlg.overlay.call("suggestions_visible")):
 				dlg.overlay.call("hide_suggestions")
 		if chat_visible:
@@ -160,10 +160,6 @@ func _try_consume_escape(chat: Node) -> bool:
 		dlg.overlay.call("hide_suggestions")
 		return true
 	return false
-
-
-func _dev_enabled() -> bool:
-	return DEV.enabled()
 
 
 ## Position used to resolve relative coordinates: the chat's player body, then the console game
@@ -273,7 +269,7 @@ func _on_text_changed(_text: String, chat: Node) -> void:
 	if not chat.visible:
 		dlg.overlay.call("hide_suggestions")
 		return
-	if not DEV.enabled() or not field.text.begins_with("/"):
+	if not field.text.begins_with("/"):
 		dlg.overlay.call("hide_suggestions")
 		return
 	_ensure_index(chat)
@@ -291,18 +287,18 @@ func _on_field_gui_input(event: InputEvent, chat: Node) -> void:
 		var code: int = key.physical_keycode if key.physical_keycode != KEY_NONE else key.keycode
 		if code == KEY_TAB:
 			if not key.echo:
-				var value: String = str(dlg.overlay.call("accept_selected"))
+				var value: String = str(dlg.overlay.call("accept_tab_value"))
 				if not value.is_empty():
 					_accept_value(chat, value)
 				field.accept_event()
 			return
 		if code == KEY_ENTER or code == KEY_KP_ENTER:
 			if not key.echo and bool(dlg.overlay.call("suggestions_visible")):
-				if str(dlg.overlay.call("selected_kind")) == "command":
-					var command_value: String = str(dlg.overlay.call("accept_selected"))
-					if not command_value.is_empty():
-						_accept_value(chat, command_value)
+				var accepted: String = str(dlg.overlay.call("accept_selected"))
+				if not accepted.is_empty():
+					_accept_value(chat, accepted)
 					field.accept_event()
+					_on_submit(accepted, chat)
 			return
 		if code == KEY_UP or code == KEY_DOWN:
 			if bool(dlg.overlay.call("suggestions_visible")):
@@ -416,7 +412,7 @@ func _refresh_suggestions(chat: Node) -> void:
 	):
 		return
 	var field: LineEdit = dlg.field
-	if not chat.visible or not DEV.enabled() or not field.text.begins_with("/"):
+	if not chat.visible or not field.text.begins_with("/"):
 		dlg.overlay.call("hide_suggestions")
 		return
 	var console: Node = _current_console()
@@ -427,7 +423,7 @@ func _refresh_suggestions(chat: Node) -> void:
 		dlg.overlay.call("hide_suggestions")
 		return
 	var rows: Array = COMMANDS.suggestions(
-		_help_entries, field.text, console, _position_for(chat, console)
+		_help_entries, field.text, console, _position_for(chat, console), DEV.enabled()
 	)
 	if rows.is_empty():
 		dlg.overlay.call("hide_suggestions")
@@ -446,7 +442,7 @@ func _on_submit(text: String, chat: Node) -> void:
 		or not is_instance_valid(dlg.overlay)
 	):
 		return
-	if not DEV.enabled() or not text.begins_with("/"):
+	if not text.begins_with("/"):
 		dlg.overlay.call("hide_suggestions")
 		if dlg.original_submit.is_valid():
 			dlg.original_submit.call(text)
@@ -455,19 +451,20 @@ func _on_submit(text: String, chat: Node) -> void:
 	var body: String = text.substr(1).strip_edges()
 	var command: String = body.get_slice(" ", 0).to_lower()
 	if body.is_empty():
-		dlg.overlay.call("append_output", "Type a command after / (try /help).")
+		dlg.overlay.call("append_output", "Type a command after / (try /help).", true)
 		_refocus(dlg)
 	elif dlg.busy:
-		dlg.overlay.call("append_output", "A command is still running.")
+		dlg.overlay.call("append_output", "A command is still running.", true)
 		_refocus(dlg)
 	else:
 		dlg.overlay.call("hide_suggestions")
 		field.clear()
 		var overridden: bool = COMMANDS.is_registered(command)
-		if command == "clear" and not overridden:
+		var debug_commands: bool = DEV.enabled()
+		if command == "clear" and debug_commands and not overridden:
 			dlg.overlay.call("clear_output")
 			_refocus(dlg)
-		elif (command == "close" or command == "exit") and not overridden:
+		elif (command == "close" or command == "exit") and debug_commands and not overridden:
 			dlg.refocus_seq += 1
 			if chat.has_method("_close"):
 				chat.call("_close")
@@ -475,18 +472,19 @@ func _on_submit(text: String, chat: Node) -> void:
 			dlg.overlay.call("append_output", "> /" + body)
 			var console: Node = _current_console()
 			if not is_instance_valid(console):
-				dlg.overlay.call("append_output", "Open a world first: commands act on it.")
+				dlg.overlay.call(
+					"append_output", "Open a world first: commands act on it.", true
+				)
 				_refocus(dlg)
 				return
 			var position: Vector3 = _position_for(chat, console)
 			dlg.busy = true
 			var closed_chat: bool = false
-			if command == "textures" and not overridden and chat.has_method("_close"):
+			if command == "textures" and debug_commands and not overridden and chat.has_method("_close"):
 				chat.call("_close")
 				closed_chat = not chat.visible
 				if closed_chat:
 					dlg.refocus_seq += 1
-			var reply_value: Variant = null
 			if command == "help" and not overridden:
 				if not _help_loaded or _help_console_id != console.get_instance_id():
 					var help_reply: String = str(await console.call("execute", "help"))
@@ -495,9 +493,9 @@ func _on_submit(text: String, chat: Node) -> void:
 						_help_entries = COMMANDS.parse_help(help_reply, console)
 						_help_loaded = true
 						_refresh_all_suggestions()
-				reply_value = COMMANDS.help_text(_help_entries)
-			else:
-				reply_value = await COMMANDS.execute(_help_entries, body, console, position)
+			var result: Dictionary = await COMMANDS.execute_result(
+				_help_entries, body, console, position, DEV.enabled()
+			)
 			if (
 				not is_instance_valid(self)
 				or not is_inside_tree()
@@ -507,11 +505,12 @@ func _on_submit(text: String, chat: Node) -> void:
 				return
 			dlg.busy = false
 			if is_instance_valid(dlg.overlay):
-				var reply: String = str(reply_value) if reply_value != null else ""
+				var reply: String = str(result.get("text", ""))
 				if reply.is_empty():
 					var done: bool = is_instance_valid(console) and console.is_inside_tree()
 					reply = "Done." if done else "Command cancelled."
-				dlg.overlay.call("append_output", reply)
+				var is_error: bool = not bool(result.get("ok", true))
+				dlg.overlay.call("append_output", reply, is_error)
 				if not closed_chat:
 					_refocus(dlg)
 
@@ -616,8 +615,6 @@ class InputCatcher extends Node:
 			return
 		if key.ctrl_pressed or key.alt_pressed or key.meta_pressed:
 			return
-		if not bool(mod.call("_dev_enabled")):
-			return
 		var field_value: Variant = chat.get("field")
 		if not field_value is LineEdit:
 			return
@@ -634,7 +631,6 @@ class InputCatcher extends Node:
 			key.ctrl_pressed
 			or key.alt_pressed
 			or key.meta_pressed
-			or not bool(mod.call("_dev_enabled"))
 			or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED
 		):
 			return

@@ -7,27 +7,51 @@ const COORDINATE := "coordinate"
 const STRING := "string"
 const PONY_ID := "pony_id"
 const CHOICE := "choice"
-const TYPES := [BOOLEAN, NUMBER, COORDINATE, STRING, PONY_ID, CHOICE]
+const SUBCOMMAND := "subcommand"
+const TYPES := [BOOLEAN, NUMBER, COORDINATE, STRING, PONY_ID, CHOICE, SUBCOMMAND]
 const _CONSOLE_DEPTH := 16
 
 var name: String
 var type: String
 var default: Variant
 var choices: Array
+var subcommands: Dictionary
+var autocomplete: Callable
 
 
 func _init(
-	p_name: String, p_type: String, p_default: Variant = null, p_choices: Array = []
+	p_name: String,
+	p_type: String,
+	p_default: Variant = null,
+	p_choices: Array = [],
+	p_subcommands: Dictionary = {},
+	p_autocomplete: Callable = Callable()
 ) -> void:
 	name = p_name
 	type = p_type
 	default = p_default
 	choices = p_choices
+	subcommands = p_subcommands
+	autocomplete = p_autocomplete
 
 
 ## Display form for one argument: <name> when required, [name] with a default; choices list
-## their values for CHOICE arguments.
+## their values for CHOICE arguments; subcommands list their branch tokens in order.
 static func usage(argument) -> String:
+	if argument.type == SUBCOMMAND:
+		var tokens := PackedStringArray()
+		var has_deeper := false
+		for token: Variant in argument.subcommands.keys():
+			tokens.append(str(token))
+			var child: Variant = argument.subcommands[token]
+			if child != null and not (child.args as Array).is_empty():
+				has_deeper = true
+		var branch := "|".join(tokens)
+		var empty_allowed := argument.default != null and str(argument.default) == ""
+		var prefix := (
+			("[" + branch + "]") if empty_allowed else ("<" + branch + ">")
+		)
+		return prefix + (" …" if has_deeper else "")
 	var body: String = str(argument.name)
 	if argument.type == CHOICE and not argument.choices.is_empty():
 		var parts := PackedStringArray()
@@ -46,6 +70,11 @@ static func complete(argument, _prefix: String, console: Node, position: Vector3
 			return ["true", "false"]
 		CHOICE:
 			return argument.choices.duplicate()
+		SUBCOMMAND:
+			var tokens: Array = []
+			for token: Variant in argument.subcommands.keys():
+				tokens.append(str(token))
+			return tokens
 		PONY_ID:
 			var target := _pony_console(console)
 			if target == null or not target.has_method("pony_ids"):
@@ -113,6 +142,19 @@ static func parse(argument, token: String, console: Node, position: Vector3) -> 
 			return _failure(
 				"Expected one of %s for %s, got '%s'."
 				% [", ".join(_choice_strings(argument.choices)), argument.name, token]
+			)
+		SUBCOMMAND:
+			var branch_wanted := clean.to_lower()
+			for branch: Variant in argument.subcommands.keys():
+				if str(branch).to_lower() == branch_wanted:
+					return {"ok": true, "value": str(branch), "error": ""}
+			return _failure(
+				"Expected one of %s for %s, got '%s'."
+				% [
+					", ".join(_choice_strings(argument.subcommands.keys())),
+					argument.name,
+					token,
+				]
 			)
 	return _failure("Unknown argument type '%s'." % str(argument.type))
 

@@ -14,12 +14,16 @@ const STACK_BOTTOM := -150.0
 const MAX_VISIBLE_ROWS := 7
 const ROW_HEIGHT := 32.0
 const FONT_SIZE := 18
+const COMMAND_COLOR := Color(0.96, 0.97, 0.98)
+const ARGUMENT_COLOR := Color(0.96, 0.97, 0.98, 0.7)
 const HINT_FONT_SIZE := 14
 const HINT_COLOR := Color(0.72, 0.78, 0.86)
 const HINT_GAP := 12.0
 const OUTPUT_HEIGHT := 140.0
 const OUTPUT_CAP := 12000
 const OUTPUT_KEEP := 8000
+const OUTPUT_COLOR := Color(0.96, 0.97, 0.98, 0.7)
+const OUTPUT_ERROR_COLOR := Color(1.0, 0.35, 0.35, 0.7)
 const OUTPUT_WHEEL_LINES := 3.0
 const OUTPUT_LINE_HEIGHT := 26.0
 const CONTENT_MARGIN := 8.0
@@ -38,6 +42,7 @@ var _rows: Array = []
 var _row_nodes: Array[Control] = []
 var _selected: int = -1
 var _scroll_queued: bool = false
+var _output_entries: Array = []   # {"text": String, "error": bool}
 
 
 func _init() -> void:
@@ -101,7 +106,7 @@ func _build_output_panel() -> void:
 	_output.mouse_filter = Control.MOUSE_FILTER_STOP
 	_output.custom_minimum_size = Vector2(0.0, OUTPUT_HEIGHT)
 	_output.add_theme_font_size_override("normal_font_size", FONT_SIZE)
-	_output.add_theme_color_override("default_color", Color(0.96, 0.97, 0.98))
+	_output.add_theme_color_override("default_color", OUTPUT_COLOR)
 	_output.gui_input.connect(_on_output_gui_input.bind(_output))
 	_output_panel.add_child(_output)
 	var bar := _output.get_v_scroll_bar()
@@ -168,14 +173,14 @@ func _notification(what: int) -> void:
 
 # ------------------------------------------------------------------ suggestions
 
-## Replace the suggestion rows. Rows are {"text", "value", "kind"} dictionaries; selection resets
-## to the first row and the list scrolls back to the top.
+## Replace the suggestion rows. Rows are {"text", "value", "kind"} dictionaries; selection
+## clears (no row highlighted) and the list scrolls back to the top.
 func set_suggestions(rows: Array) -> void:
 	if rows.is_empty():
 		hide_suggestions()
 		return
 	_rows = rows.duplicate()
-	_selected = 0
+	_selected = -1
 	_rebuild_rows()
 	_update_layout()
 	_update_rows_height()
@@ -206,8 +211,13 @@ func selected_index() -> int:
 func move_selection(delta: int) -> void:
 	if _rows.is_empty() or delta == 0:
 		return
+	var count := _rows.size()
 	var old := _selected
-	var next := clampi(_selected + delta, 0, _rows.size() - 1)
+	var next := 0
+	if _selected < 0 or _selected >= count:
+		next = 0 if delta > 0 else count - 1
+	else:
+		next = posmod(_selected + delta, count)
 	if next == _selected:
 		return
 	_selected = next
@@ -223,6 +233,16 @@ func accept_selected() -> String:
 		return ""
 	var row: Dictionary = _rows[_selected]
 	return str(row.get("value", ""))
+
+
+## Tab completion value: the highlighted row, or the first row when nothing is highlighted.
+func accept_tab_value() -> String:
+	var value := accept_selected()
+	if not value.is_empty():
+		return value
+	if _rows.is_empty():
+		return ""
+	return str((_rows[0] as Dictionary).get("value", ""))
 
 
 ## The highlighted row's kind ("command", "argument", or "" when nothing is highlighted).
@@ -263,24 +283,37 @@ func _rebuild_rows() -> void:
 		line.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		line.focus_mode = Control.FOCUS_NONE
 		row.add_child(line)
-		var label := Label.new()
-		label.text = str(data.get("text", ""))
-		label.add_theme_font_size_override("font_size", FONT_SIZE)
-		label.add_theme_color_override("font_color", Color(0.96, 0.97, 0.98))
-		label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		label.clip_text = true
-		label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		label.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		label.focus_mode = Control.FOCUS_NONE
-		line.add_child(label)
+		var content := HBoxContainer.new()
+		content.add_theme_constant_override("separation", 0)
+		content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		content.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		content.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		content.focus_mode = Control.FOCUS_NONE
+		content.clip_contents = true
+		line.add_child(content)
+		var text := str(data.get("text", ""))
+		if str(data.get("kind", "")) == "command":
+			var split := _first_space(text)
+			if split < 0:
+				content.add_child(_make_row_label(text, COMMAND_COLOR, true, false))
+			else:
+				content.add_child(
+					_make_row_label(text.substr(0, split), COMMAND_COLOR, false, false)
+				)
+				content.add_child(
+					_make_row_label(text.substr(split), ARGUMENT_COLOR, true, true)
+				)
+		else:
+			content.add_child(_make_row_label(text, ARGUMENT_COLOR, true, true))
 		var hint_text := str(data.get("hint", ""))
 		if not hint_text.is_empty():
 			var hint := Label.new()
 			hint.text = hint_text
 			hint.add_theme_font_size_override("font_size", HINT_FONT_SIZE)
-			hint.add_theme_color_override("font_color", HINT_COLOR)
+			var hint_color: Variant = data.get("hint_color")
+			hint.add_theme_color_override(
+				"font_color", hint_color if hint_color is Color else HINT_COLOR
+			)
 			hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 			hint.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 			hint.size_flags_horizontal = Control.SIZE_SHRINK_END
@@ -291,6 +324,36 @@ func _rebuild_rows() -> void:
 		row.gui_input.connect(_on_row_gui_input.bind(i, row))
 		_list.add_child(row)
 		_row_nodes.append(row)
+
+
+func _first_space(text: String) -> int:
+	for i in text.length():
+		if text.unicode_at(i) == 32:
+			return i
+	return -1
+
+
+func _make_row_label(text: String, color: Color, expand: bool, clip: bool) -> Label:
+	var label := Label.new()
+	label.text = text
+	label.add_theme_font_size_override("font_size", FONT_SIZE)
+	label.add_theme_color_override("font_color", color)
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	label.clip_text = clip
+	label.text_overrun_behavior = (
+		TextServer.OVERRUN_TRIM_ELLIPSIS if clip else TextServer.OVERRUN_NO_TRIMMING
+	)
+	if not clip:
+		label.custom_minimum_size.x = THEME.REGULAR.get_string_size(
+			text, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_SIZE
+		).x
+	label.size_flags_horizontal = (
+		Control.SIZE_EXPAND_FILL if expand else Control.SIZE_SHRINK_BEGIN
+	)
+	label.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	label.focus_mode = Control.FOCUS_NONE
+	return label
 
 
 func _clear_rows() -> void:
@@ -347,7 +410,7 @@ func _update_layout() -> void:
 
 
 func _ensure_selected_visible() -> void:
-	if _selected < 0 or not is_instance_valid(_scroll):
+	if _selected < 0 or _selected >= _rows.size() or not is_instance_valid(_scroll):
 		return
 	var view_height := _scroll.size.y
 	if view_height <= 0.0:
@@ -402,20 +465,59 @@ func _on_panel_gui_input(event: InputEvent) -> void:
 
 # ------------------------------------------------------------------ output
 
-## Append a reply or echo line to the retained output. Hidden panels are shown; retained text is
-## bounded the same way as the debug console (over 12000 chars keeps the last 8000). Every append
-## (a command run, hint or error) scrolls the output to the bottom after layout.
-func append_output(text: String) -> void:
+## Append a reply, echo or error line to the retained output. Entries are stored as
+## {"text": String, "error": bool} and rendered with push_color/add_text so literal square
+## brackets stay intact. Hidden panels are shown; retained text is bounded the same way as the
+## debug console (over 12000 chars keeps the last 8000) by trimming entries and re-rendering.
+## Every append (a command run, hint or error) scrolls the output to the bottom after layout.
+func append_output(text: String, is_error: bool = false) -> void:
 	if text.is_empty() or not is_instance_valid(_output):
 		return
-	_output.append_text(text + ("" if text.ends_with("\n") else "\n"))
-	var current := _output.get_parsed_text()
-	if current.length() > OUTPUT_CAP:
-		_output.clear()
-		_output.append_text(current.right(OUTPUT_KEEP))
+	var entry_text := text + ("" if text.ends_with("\n") else "\n")
+	_output_entries.append({"text": entry_text, "error": is_error})
+	_trim_output_entries()
+	_render_output()
 	_update_layout()
 	_show_output_panel()
 	_queue_scroll_output_to_bottom()
+
+
+func _trim_output_entries() -> void:
+	var total := 0
+	for entry: Variant in _output_entries:
+		total += str((entry as Dictionary).get("text", "")).length()
+	if total <= OUTPUT_CAP:
+		return
+	var kept: Array = []
+	var remaining := OUTPUT_KEEP
+	var index := _output_entries.size() - 1
+	while index >= 0 and remaining > 0:
+		var entry: Dictionary = _output_entries[index]
+		var entry_text := str(entry.get("text", ""))
+		if entry_text.length() <= remaining:
+			kept.append(entry)
+			remaining -= entry_text.length()
+		else:
+			kept.append({
+				"text": entry_text.right(remaining),
+				"error": bool(entry.get("error", false)),
+			})
+			remaining = 0
+		index -= 1
+	kept.reverse()
+	_output_entries = kept
+
+
+func _render_output() -> void:
+	if not is_instance_valid(_output):
+		return
+	_output.clear()
+	for entry: Variant in _output_entries:
+		var data: Dictionary = entry
+		var color := OUTPUT_ERROR_COLOR if bool(data.get("error", false)) else OUTPUT_COLOR
+		_output.push_color(color)
+		_output.add_text(str(data.get("text", "")))
+		_output.pop()
 
 
 ## Show the output panel; schedules a bottom scroll when it transitions from hidden to visible.
@@ -511,6 +613,7 @@ func _restore_chat_focus() -> void:
 
 
 func clear_output() -> void:
+	_output_entries.clear()
 	if is_instance_valid(_output):
 		_output.clear()
 	_set_panel_shown(_output_panel, false)

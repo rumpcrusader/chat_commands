@@ -41,7 +41,6 @@ const HELP_TEXT := (
 
 var _failures := 0
 
-
 class FakeConsole extends Node:
 	var calls: Array = []
 
@@ -62,7 +61,6 @@ class FakeConsole extends Node:
 	func pony_ids() -> Array:
 		return ["zeta", "alpha", "beta", "alpha"]
 
-
 class ExecuteProxy extends Node:
 	var console: Node
 	var calls: Array = []
@@ -71,10 +69,17 @@ class ExecuteProxy extends Node:
 		calls.append(text)
 		return "proxy:" + str(console.call("execute", text))
 
-
 func _initialize() -> void:
 	run.call_deferred()
 
+func _suggest(entries: Array, input: String, console: Node, pos: Vector3) -> Array:
+	return COMMANDS.suggestions(entries, input, console, pos, true)
+
+func _execute(entries: Array, line: String, console: Node, pos: Vector3) -> Variant:
+	return await COMMANDS.execute(entries, line, console, pos, true)
+
+func _help_text(entries: Array) -> String:
+	return COMMANDS.help_text(entries, true)
 
 func _check(ok: bool, text: String) -> void:
 	if ok:
@@ -83,13 +88,11 @@ func _check(ok: bool, text: String) -> void:
 		_failures += 1
 		print("[chat-commands] FAIL ", text)
 
-
 func _find_command(entries: Array, name: String) -> Variant:
 	for item: Variant in entries:
 		if item != null and str(item.name) == name:
 			return item
 	return null
-
 
 func _strings(values: Variant) -> Array:
 	var out: Array = []
@@ -98,13 +101,11 @@ func _strings(values: Variant) -> Array:
 			out.append(str(value))
 	return out
 
-
 func _texts(rows: Array) -> Array:
 	var out: Array = []
 	for row: Variant in rows:
 		out.append(str((row as Dictionary).get("text", "")))
 	return out
-
 
 func _all_kind(rows: Array, kind: String) -> bool:
 	for row: Variant in rows:
@@ -112,30 +113,28 @@ func _all_kind(rows: Array, kind: String) -> bool:
 			return false
 	return true
 
-
 func _all_row_keys(rows: Array) -> bool:
 	for row: Variant in rows:
 		if not row is Dictionary:
 			return false
 		var data: Dictionary = row
-		if data.size() != 4:
+		if data.size() != 5:
 			return false
 		if (
 			not data.has("text")
 			or not data.has("value")
 			or not data.has("kind")
 			or not data.has("hint")
+			or not data.has("hint_color")
 		):
 			return false
 	return true
-
 
 func _all_values_trail_space(rows: Array) -> bool:
 	for row: Variant in rows:
 		if not row is Dictionary or not str((row as Dictionary).get("value", "")).ends_with(" "):
 			return false
 	return true
-
 
 func _all_defaults_null(commands: Array) -> bool:
 	for command: Variant in commands:
@@ -144,11 +143,9 @@ func _all_defaults_null(commands: Array) -> bool:
 				return false
 	return true
 
-
 func _number_is(value: Variant, expected: float) -> bool:
 	var kind := typeof(value)
 	return (kind == TYPE_FLOAT or kind == TYPE_INT) and is_equal_approx(float(value), expected)
-
 
 func run() -> void:
 	COMMANDS._clear_registered_for_tests()
@@ -386,7 +383,7 @@ func run() -> void:
 	], "Greet someone.")
 	_check(accepted, "api.register_command accepts a valid definition")
 
-	var greet_rows: Array = COMMANDS.suggestions(entries, "/gre", fake, pos)
+	var greet_rows: Array = _suggest(entries, "/gre", fake, pos)
 	_check(
 		greet_rows.size() == 1
 		and str((greet_rows[0] as Dictionary).get("text", ""))
@@ -396,7 +393,7 @@ func run() -> void:
 		and _all_kind(greet_rows, "command"),
 		"registered command appears in suggestions with generated usage and source hint"
 	)
-	var help_with_registered: String = COMMANDS.help_text(entries)
+	var help_with_registered: String = _help_text(entries)
 	_check(
 		help_with_registered.contains("greet <who> [loud] [calm|excited] — Greet someone.")
 		and help_with_registered.contains("bits [amount] — add that many bits"),
@@ -404,7 +401,7 @@ func run() -> void:
 	)
 	greet_calls.clear()
 	fake.calls.clear()
-	var greet_reply: Variant = await COMMANDS.execute(entries, "greet alpha", fake, pos)
+	var greet_reply: Variant = await _execute(entries, "greet alpha", fake, pos)
 	_check(
 		str(greet_reply) == "hi alpha false calm"
 		and greet_calls == [["alpha", false, "calm"]]
@@ -412,13 +409,13 @@ func run() -> void:
 		"registered command runs its callable with default values passed positionally"
 	)
 	greet_calls.clear()
-	var greet_all: Variant = await COMMANDS.execute(entries, "greet alpha TRUE CALM", fake, pos)
+	var greet_all: Variant = await _execute(entries, "greet alpha TRUE CALM", fake, pos)
 	_check(
 		str(greet_all) == "hi alpha true calm"
 		and greet_calls == [["alpha", true, "calm"]],
 		"registered command parses and canonicalizes all arguments"
 	)
-	var greet_missing: Variant = await COMMANDS.execute(entries, "greet", fake, pos)
+	var greet_missing: Variant = await _execute(entries, "greet", fake, pos)
 	_check(
 		str(greet_missing).contains("Missing <who>")
 		and str(greet_missing).contains("Usage: /greet <who> [loud] [calm|excited]")
@@ -557,7 +554,7 @@ func run() -> void:
 		)
 		_check(not ok, "api rejects: " + label)
 	_check(
-		COMMANDS.suggestions(entries, "/validname", fake, pos).is_empty(),
+		_suggest(entries, "/validname", fake, pos).is_empty(),
 		"rejected registrations are not stored"
 	)
 
@@ -584,7 +581,7 @@ func run() -> void:
 		return "second"
 	API.register_command("test_mod", "dup", first_cb)
 	API.register_command("other_mod", "DUP", second_cb)
-	var dup_rows: Array = COMMANDS.suggestions(entries, "/dup", fake, pos)
+	var dup_rows: Array = _suggest(entries, "/dup", fake, pos)
 	_check(
 		dup_rows.size() == 1
 		and str((dup_rows[0] as Dictionary).get("value", "")) == "/dup "
@@ -592,16 +589,18 @@ func run() -> void:
 		"re-registering a name keeps one lowercased row with the latest source hint"
 	)
 	var long_cb: Callable = func(): return "long"
-	API.register_command("a_very_long_mod_id", "longsource", long_cb)
-	var long_rows: Array = COMMANDS.suggestions(entries, "/longsource", fake, pos)
+	API.register_command("a_very_very_long_mod_id", "longsource", long_cb)
+	var long_rows: Array = _suggest(entries, "/longsource", fake, pos)
 	var long_hint: String = (
 		str((long_rows[0] as Dictionary).get("hint", "")) if long_rows.size() == 1 else ""
 	)
 	_check(
-		long_hint == "a_very_lo…" and long_hint.length() <= 10,
-		"source hint truncates long mod ids to 10 characters"
+		long_hint.length() == 20
+		and long_hint.ends_with("…")
+		and "a_very_very_long_mod_id".begins_with(long_hint.left(19)),
+		"source hint truncates long mod ids to 20 characters"
 	)
-	var dup_reply: Variant = await COMMANDS.execute(entries, "dup", fake, pos)
+	var dup_reply: Variant = await _execute(entries, "dup", fake, pos)
 	_check(
 		str(dup_reply) == "second" and first_calls.is_empty() and second_calls == [1],
 		"re-registering replaces the prior command callable"
@@ -611,14 +610,14 @@ func run() -> void:
 		{"name": "style", "type": "choice", "choices": ["summer", "winter"], "default": "SUMMER"},
 	], "Choice default.")
 	_check(
-		str(await COMMANDS.execute(entries, "style_default", fake, pos)) == "summer",
+		str(await _execute(entries, "style_default", fake, pos)) == "summer",
 		"choice defaults are canonicalized to the declared choice"
 	)
 
 	COMMANDS._clear_registered_for_tests()
 	_check(
-		COMMANDS.suggestions(entries, "/greet", fake, pos).is_empty()
-		and COMMANDS.suggestions(entries, "/dup", fake, pos).is_empty(),
+		_suggest(entries, "/greet", fake, pos).is_empty()
+		and _suggest(entries, "/dup", fake, pos).is_empty(),
 		"private clear helper removes registered commands"
 	)
 
@@ -626,7 +625,7 @@ func run() -> void:
 	var dispatch := FakeConsole.new()
 	var dispatch_entries: Array = COMMANDS.parse_help(HELP_TEXT, dispatch)
 	dispatch.calls.clear()
-	var weather_dispatch: Variant = await COMMANDS.execute(
+	var weather_dispatch: Variant = await _execute(
 		dispatch_entries, "weather clear", dispatch, pos
 	)
 	_check(
@@ -637,7 +636,7 @@ func run() -> void:
 	var exec_proxy := ExecuteProxy.new()
 	exec_proxy.console = dispatch
 	var proxy_entries: Array = COMMANDS.parse_help(HELP_TEXT, exec_proxy)
-	var proxy_dispatch: Variant = await COMMANDS.execute(
+	var proxy_dispatch: Variant = await _execute(
 		proxy_entries, "weather clear", exec_proxy, pos
 	)
 	_check(
@@ -646,13 +645,13 @@ func run() -> void:
 		"debug-console forwarding stays on the original console proxy"
 	)
 	dispatch.calls.clear()
-	await COMMANDS.execute(dispatch_entries, "/spawn alpha beta", dispatch, pos)
+	await _execute(dispatch_entries, "/spawn alpha beta", dispatch, pos)
 	_check(
 		dispatch.calls == ["spawn alpha beta"],
 		"dispatch accepts a leading slash and preserves multi-word raw arguments"
 	)
 	dispatch.calls.clear()
-	var unknown_reply: Variant = await COMMANDS.execute(
+	var unknown_reply: Variant = await _execute(
 		dispatch_entries, "mystery one two", dispatch, pos
 	)
 	_check(
@@ -661,7 +660,7 @@ func run() -> void:
 		"unknown commands still go to console.execute"
 	)
 	_check(
-		str(await COMMANDS.execute(dispatch_entries, "mystery", null, pos))
+		str(await _execute(dispatch_entries, "mystery", null, pos))
 		== "No command console is available.",
 		"unknown command without a console fails quietly"
 	)
@@ -675,7 +674,7 @@ func run() -> void:
 	], "API weather.")
 	dispatch.calls.clear()
 	override_calls.clear()
-	var override_reply: Variant = await COMMANDS.execute(
+	var override_reply: Variant = await _execute(
 		dispatch_entries, "weather clear", dispatch, pos
 	)
 	_check(
@@ -688,19 +687,19 @@ func run() -> void:
 		COMMANDS.is_registered("weather") and COMMANDS.is_registered("WEATHER"),
 		"is_registered reports mod-registered overrides case-insensitively"
 	)
-	var override_rows: Array = COMMANDS.suggestions(dispatch_entries, "/wea", dispatch, pos)
+	var override_rows: Array = _suggest(dispatch_entries, "/wea", dispatch, pos)
 	_check(
 		override_rows.size() == 1
 		and str((override_rows[0] as Dictionary).get("text", "")) == "/weather <clear|rain>",
 		"registered command overrides help-derived suggestion usage"
 	)
-	var override_help: String = COMMANDS.help_text(dispatch_entries)
+	var override_help: String = _help_text(dispatch_entries)
 	_check(
 		override_help.contains("weather <clear|rain> — API weather.")
 		and not override_help.contains("weather <kind|next>"),
 		"registered override replaces the help-derived help line"
 	)
-	var override_missing: Variant = await COMMANDS.execute(dispatch_entries, "weather", dispatch, pos)
+	var override_missing: Variant = await _execute(dispatch_entries, "weather", dispatch, pos)
 	_check(
 		str(override_missing).contains("Missing <clear|rain>")
 		and str(override_missing).contains("Usage: /weather <clear|rain>")
@@ -710,29 +709,40 @@ func run() -> void:
 	)
 	COMMANDS._clear_registered_for_tests()
 	_check(
-		(await COMMANDS.execute(dispatch_entries, "weather clear", dispatch, pos))
+		(await _execute(dispatch_entries, "weather clear", dispatch, pos))
 		== "console:weather clear"
 		and not COMMANDS.is_registered("weather"),
 		"clearing registered commands restores help-derived dispatch"
 	)
 
 	# ------------------------------------------------------------------ suggestions
-	var all_rows: Array = COMMANDS.suggestions(entries, "/", fake, pos)
-	_check(all_rows.size() == entries.size(), "empty '/' returns every help command")
+	var all_rows: Array = _suggest(entries, "/", fake, pos)
+	_check(
+		all_rows.size() == entries.size(),
+		"empty '/' returns builtin help replacing console help plus every other command"
+	)
 	_check(_all_kind(all_rows, "command"), "command rows are tagged command")
-	_check(_all_row_keys(all_rows), "suggestion rows keep text/value/kind/hint")
-	var console_hints := true
+	_check(_all_row_keys(all_rows), "suggestion rows keep text/value/kind/hint/hint_color")
+	var legacy_hints := true
+	var builtin_hints := 0
 	for row: Variant in all_rows:
-		if str((row as Dictionary).get("hint", "")) != "legacy":
-			console_hints = false
-	_check(console_hints, "help-derived command rows use the legacy source hint")
+		var hint := str((row as Dictionary).get("hint", ""))
+		if hint == "builtin":
+			builtin_hints += 1
+		elif hint != "legacy":
+			legacy_hints = false
+	_check(
+		builtin_hints == 1 and legacy_hints,
+		"builtin help is marked builtin and help-derived rows use legacy"
+	)
 	_check(
 		all_rows.size() > 0
-		and str((all_rows[0] as Dictionary).get("text", "")) == "/bits [amount]"
-		and str((all_rows[0] as Dictionary).get("value", "")) == "/bits ",
-		"command row text is /usage and value is /name plus a space"
+		and str((all_rows[0] as Dictionary).get("text", "")) == "/help [command]"
+		and str((all_rows[0] as Dictionary).get("value", "")) == "/help "
+		and str((all_rows[0] as Dictionary).get("hint", "")) == "builtin",
+		"builtin help is listed first"
 	)
-	var wea_rows: Array = COMMANDS.suggestions(entries, "/wea", fake, pos)
+	var wea_rows: Array = _suggest(entries, "/wea", fake, pos)
 	_check(
 		wea_rows.size() == 1
 		and str((wea_rows[0] as Dictionary).get("text", "")) == "/weather <kind|next>"
@@ -741,28 +751,28 @@ func run() -> void:
 		"prefix narrows command rows"
 	)
 	_check(
-		_texts(COMMANDS.suggestions(entries, "/WE", fake, pos)) == ["/weather <kind|next>"],
+		_texts(_suggest(entries, "/WE", fake, pos)) == ["/weather <kind|next>"],
 		"command prefix matching is case-insensitive"
 	)
 	_check(
-		COMMANDS.suggestions(entries, "/zz", fake, pos).is_empty(),
+		_suggest(entries, "/zz", fake, pos).is_empty(),
 		"unmatched command prefix returns no rows"
 	)
 	_check(
-		COMMANDS.suggestions(entries, "weather", fake, pos).is_empty(),
+		_suggest(entries, "weather", fake, pos).is_empty(),
 		"input without '/' returns no rows"
 	)
 	_check(
-		COMMANDS.suggestions(entries, "", fake, pos).is_empty(),
+		_suggest(entries, "", fake, pos).is_empty(),
 		"empty input returns no rows"
 	)
 	_check(
-		COMMANDS.suggestions(entries, "/season", fake, pos).size() == 1
-		and _all_kind(COMMANDS.suggestions(entries, "/season", fake, pos), "command"),
+		_suggest(entries, "/season", fake, pos).size() == 1
+		and _all_kind(_suggest(entries, "/season", fake, pos), "command"),
 		"no argument rows appear before a space"
 	)
 
-	var season_s: Array = COMMANDS.suggestions(entries, "/season s", fake, pos)
+	var season_s: Array = _suggest(entries, "/season s", fake, pos)
 	_check(
 		_texts(season_s) == ["spring", "summer"]
 		and _all_kind(season_s, "argument")
@@ -772,10 +782,10 @@ func run() -> void:
 		"season prefix filters choices and completes with a trailing space"
 	)
 	_check(
-		_texts(COMMANDS.suggestions(entries, "/season S", fake, pos)) == ["spring", "summer"],
+		_texts(_suggest(entries, "/season S", fake, pos)) == ["spring", "summer"],
 		"argument prefix matching is case-insensitive"
 	)
-	var season_blank: Array = COMMANDS.suggestions(entries, "/season ", fake, pos)
+	var season_blank: Array = _suggest(entries, "/season ", fake, pos)
 	_check(
 		_texts(season_blank) == ["spring", "summer", "autumn", "winter", "next"]
 		and season_blank.size() == 5
@@ -783,55 +793,55 @@ func run() -> void:
 		"blank argument lists all choices"
 	)
 	_check(
-		COMMANDS.suggestions(entries, "/season spring ", fake, pos).is_empty(),
+		_suggest(entries, "/season spring ", fake, pos).is_empty(),
 		"position past the last argument returns no rows"
 	)
-	var weather_r: Array = COMMANDS.suggestions(entries, "/weather r", fake, pos)
+	var weather_r: Array = _suggest(entries, "/weather r", fake, pos)
 	_check(
 		_texts(weather_r) == ["rain"]
 		and str((weather_r[0] as Dictionary).get("value", "")) == "/weather rain ",
 		"weather suggests and completes a kind"
 	)
-	var weather_all := _texts(COMMANDS.suggestions(entries, "/weather ", fake, pos))
+	var weather_all := _texts(_suggest(entries, "/weather ", fake, pos))
 	_check(
 		weather_all.has("clear") and weather_all.has("blizzard") and weather_all.has("next")
 		and not weather_all.has(""),
 		"weather offers KINDS plus next"
 	)
-	var show_t: Array = COMMANDS.suggestions(entries, "/show t", fake, pos)
+	var show_t: Array = _suggest(entries, "/show t", fake, pos)
 	_check(
 		_texts(show_t) == ["tomorrow"]
 		and str((show_t[0] as Dictionary).get("value", "")) == "/show tomorrow ",
 		"show suggests tomorrow"
 	)
-	var spawn_all: Array = COMMANDS.suggestions(entries, "/spawn ", fake, pos)
+	var spawn_all: Array = _suggest(entries, "/spawn ", fake, pos)
 	_check(
 		_texts(spawn_all) == ["alpha", "beta", "zeta"]
 		and str((spawn_all[0] as Dictionary).get("value", "")) == "/spawn alpha ",
 		"spawn completes sorted unique pony ids"
 	)
-	var spawn_be: Array = COMMANDS.suggestions(entries, "/spawn be", fake, pos)
+	var spawn_be: Array = _suggest(entries, "/spawn be", fake, pos)
 	_check(
 		_texts(spawn_be) == ["beta"]
 		and str((spawn_be[0] as Dictionary).get("value", "")) == "/spawn beta ",
 		"spawn filters pony ids by prefix"
 	)
 	_check(
-		COMMANDS.suggestions(entries, "/spawn a", null, pos).is_empty(),
+		_suggest(entries, "/spawn a", null, pos).is_empty(),
 		"spawn without a console offers no rows"
 	)
 	var blank := Node.new()
 	_check(
-		COMMANDS.suggestions(entries, "/spawn a", blank, pos).is_empty(),
+		_suggest(entries, "/spawn a", blank, pos).is_empty(),
 		"spawn guards a console without pony_ids"
 	)
-	var loc_o: Array = COMMANDS.suggestions(entries, "/locdebug o", fake, pos)
+	var loc_o: Array = _suggest(entries, "/locdebug o", fake, pos)
 	_check(
 		_texts(loc_o) == ["on", "off"]
 		and str((loc_o[0] as Dictionary).get("value", "")) == "/locdebug on ",
 		"locdebug prefix filters its simple help choices"
 	)
-	var loc_blank := _texts(COMMANDS.suggestions(entries, "/locdebug ", fake, pos))
+	var loc_blank := _texts(_suggest(entries, "/locdebug ", fake, pos))
 	_check(
 		loc_blank
 		== ["on", "off", "boxes", "places", "regions", "spots", "life", "goals", "labels", "status"]
@@ -840,40 +850,40 @@ func run() -> void:
 		"locdebug lists simple choices and skips nested/free-form ones"
 	)
 	_check(
-		_texts(COMMANDS.suggestions(entries, "/toggle ", fake, pos)) == ["true", "false"],
+		_texts(_suggest(entries, "/toggle ", fake, pos)) == ["true", "false"],
 		"help-derived boolean completes true and false"
 	)
 	_check(
-		COMMANDS.suggestions(entries, "/bits ", fake, pos).is_empty(),
+		_suggest(entries, "/bits ", fake, pos).is_empty(),
 		"help-derived number completes no fixed rows"
 	)
 	_check(
-		COMMANDS.suggestions(entries, "/is ", fake, pos).is_empty(),
+		_suggest(entries, "/is ", fake, pos).is_empty(),
 		"help-derived string completes no fixed rows"
 	)
 	_check(
-		COMMANDS.suggestions(entries, "/unknown ", fake, pos).is_empty()
-		and COMMANDS.suggestions(entries, "/unknown x", fake, pos).is_empty(),
+		_suggest(entries, "/unknown ", fake, pos).is_empty()
+		and _suggest(entries, "/unknown x", fake, pos).is_empty(),
 		"unknown commands have no argument rows"
 	)
 
-	var coord_x: Array = COMMANDS.suggestions(entries, "/coords ", fake, pos)
+	var coord_x: Array = _suggest(entries, "/coords ", fake, pos)
 	_check(
 		_texts(coord_x) == ["~", "12.5", "~+1", "~-1"]
 		and str((coord_x[0] as Dictionary).get("value", "")) == "/coords ~ ",
 		"coordinate argument at the first position completes x"
 	)
 	_check(
-		_texts(COMMANDS.suggestions(entries, "/coords 1", fake, pos)) == ["12.5"],
+		_texts(_suggest(entries, "/coords 1", fake, pos)) == ["12.5"],
 		"coordinate completion filters by prefix"
 	)
-	var coord_y: Array = COMMANDS.suggestions(entries, "/coords 12.5 ", fake, pos)
+	var coord_y: Array = _suggest(entries, "/coords 12.5 ", fake, pos)
 	_check(
 		_texts(coord_y) == ["~", "3", "~+1", "~-1"]
 		and str((coord_y[0] as Dictionary).get("value", "")) == "/coords 12.5 ~ ",
 		"suggestions work at the second coordinate position"
 	)
-	var coord_z: Array = COMMANDS.suggestions(entries, "/coords 12.5 3 ", fake, pos)
+	var coord_z: Array = _suggest(entries, "/coords 12.5 3 ", fake, pos)
 	_check(
 		_texts(coord_z) == ["~", "-4", "~+1", "~-1"]
 		and str((coord_z[0] as Dictionary).get("value", "")) == "/coords 12.5 3 ~ ",
@@ -890,48 +900,48 @@ func run() -> void:
 		{"name": "flag", "type": "boolean"},
 		{"name": "target", "type": "pony_id"},
 	], "Multiple arguments.")
-	var multi_style: Array = COMMANDS.suggestions(entries, "/multi ", fake, pos)
+	var multi_style: Array = _suggest(entries, "/multi ", fake, pos)
 	_check(
 		_texts(multi_style) == ["calm", "excited"]
 		and str((multi_style[0] as Dictionary).get("value", "")) == "/multi calm ",
 		"registered command completes its first argument"
 	)
 	_check(
-		_texts(COMMANDS.suggestions(entries, "/multi c", fake, pos)) == ["calm"],
+		_texts(_suggest(entries, "/multi c", fake, pos)) == ["calm"],
 		"registered command filters first argument by prefix"
 	)
-	var multi_coord: Array = COMMANDS.suggestions(entries, "/multi calm ", fake, pos)
+	var multi_coord: Array = _suggest(entries, "/multi calm ", fake, pos)
 	_check(
 		_texts(multi_coord) == ["~", "12.5", "~+1", "~-1"]
 		and str((multi_coord[0] as Dictionary).get("value", "")) == "/multi calm ~ ",
 		"registered command completes its second argument"
 	)
 	_check(
-		_texts(COMMANDS.suggestions(entries, "/multi calm ~", fake, pos))
+		_texts(_suggest(entries, "/multi calm ~", fake, pos))
 		== ["~", "~+1", "~-1"],
 		"coordinate prefix filtering keeps tilde candidates"
 	)
 	_check(
-		_texts(COMMANDS.suggestions(entries, "/multi calm ~+", fake, pos)) == ["~+1"]
+		_texts(_suggest(entries, "/multi calm ~+", fake, pos)) == ["~+1"]
 		and str(
 			(
-				(COMMANDS.suggestions(entries, "/multi calm ~+", fake, pos)[0] as Dictionary)
+				(_suggest(entries, "/multi calm ~+", fake, pos)[0] as Dictionary)
 				.get("value", "")
 			)
 		) == "/multi calm ~+1 ",
 		"coordinate candidate completes with the full preceding input"
 	)
-	var multi_bool: Array = COMMANDS.suggestions(entries, "/multi calm 12.5 ", fake, pos)
+	var multi_bool: Array = _suggest(entries, "/multi calm 12.5 ", fake, pos)
 	_check(
 		_texts(multi_bool) == ["true", "false"]
 		and str((multi_bool[0] as Dictionary).get("value", "")) == "/multi calm 12.5 true ",
 		"registered command completes its third argument"
 	)
 	_check(
-		_texts(COMMANDS.suggestions(entries, "/multi calm 12.5 tr", fake, pos)) == ["true"],
+		_texts(_suggest(entries, "/multi calm 12.5 tr", fake, pos)) == ["true"],
 		"boolean prefix filtering works at a later position"
 	)
-	var multi_pony: Array = COMMANDS.suggestions(entries, "/multi calm 12.5 true ", fake, pos)
+	var multi_pony: Array = _suggest(entries, "/multi calm 12.5 true ", fake, pos)
 	_check(
 		_texts(multi_pony) == ["alpha", "beta", "zeta"]
 		and str((multi_pony[0] as Dictionary).get("value", ""))
@@ -939,15 +949,15 @@ func run() -> void:
 		"registered command completes its fourth argument"
 	)
 	_check(
-		_texts(COMMANDS.suggestions(entries, "/multi calm 12.5 true be", fake, pos)) == ["beta"],
+		_texts(_suggest(entries, "/multi calm 12.5 true be", fake, pos)) == ["beta"],
 		"pony_id prefix filtering works at a later position"
 	)
 	_check(
-		COMMANDS.suggestions(entries, "/multi calm 12.5 true beta ", fake, pos).is_empty(),
+		_suggest(entries, "/multi calm 12.5 true beta ", fake, pos).is_empty(),
 		"suggestions stop after the final registered argument"
 	)
 	multi_calls.clear()
-	var multi_reply: Variant = await COMMANDS.execute(
+	var multi_reply: Variant = await _execute(
 		entries, "multi excited 12.5 true alpha", fake, pos
 	)
 	_check(
@@ -959,7 +969,7 @@ func run() -> void:
 		{"name": "a", "type": "number"},
 		{"name": "b", "type": "number"},
 	], "Async add.")
-	var async_sum: Variant = await COMMANDS.execute(entries, "async_add 2.5 3.5", fake, pos)
+	var async_sum: Variant = await _execute(entries, "async_add 2.5 3.5", fake, pos)
 	_check(
 		async_ok and _number_is(async_sum, 6.0),
 		"execute awaits an async registered command callable"
@@ -978,7 +988,6 @@ func run() -> void:
 		print("[chat-commands] %d check(s) failed" % _failures)
 		print("CHAT_COMMANDS_FAIL")
 		quit(1)
-
 
 func _async_add(a: float, b: float) -> float:
 	await process_frame

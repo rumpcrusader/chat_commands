@@ -1,5 +1,12 @@
 v1.0.0
 - New: slash `/` commands in the normal desktop chat box, with autocomplete, argument suggestions, source hints, and command output above chat.
 - New: `/` opens chat from gameplay with `/` prefilled; chat stays focused after commands so another command or normal message can be typed immediately.
-- New: typed command framework and `api.gd` so other mods can register commands with validated arguments, defaults, autocomplete, and positional callables.
-- Included: all debug-console commands (including help-listed commands from other mods), combined `/help`, scrollable output, and a 7-row autocomplete window.
+- New: `debug_only` commands (default true) are visible and usable only when developer tools are enabled; public mod commands work in regular gameplay. `/`, autocomplete and dispatch are not gated. Hidden commands are filtered from autocomplete and `/help` with a concise hint for enabling debug commands.
+- New: typed command framework and `api.gd` so other mods can register commands with validated arguments, defaults, choices, subcommands, positional callables, source colours and custom autocomplete handlers.
+- New: nested subcommands with per-branch callables, recursive argument parsing and completion, empty branches, flattened ancestor argument values, and recursively indented `/help <command>` trees.
+- New: custom per-argument autocomplete handlers receive prior parsed values positionally plus the raw unfinished input and replace built-in candidates.
+- New: builtin `/help` is sorted first, mod commands are grouped alphabetically by mod id, legacy console commands come last, and `/help <command>` shows recursive details.
+- New: autocomplete shows no highlighted row while typing, selects the first/last row on the first Down/Up, wraps cyclically, keeps command names visible beside arguments, dims argument text to 70%, and supports Tab/click completion.
+- New: Enter with a selected suggestion completes and runs that suggestion; with no selection it runs the typed command unchanged.
+- New: command output uses 70% normal opacity, framework and unknown-command errors appear red, literal brackets in usage text stay intact, and output remains scrollable with bounded history.
+- Included: all debug-console commands (including help-listed commands from other mods), combined `/help`, and a 7-row autocomplete window.
