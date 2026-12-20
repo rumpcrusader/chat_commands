@@ -17,7 +17,7 @@ the Chat Commands API.
   command, such as `/weather clear`.
 - `Up` / `Down` moves the selection; the mouse wheel scrolls the list of at most 7 visible
   suggestions. Command rows show a source hint on the right: the registering mod id (10 characters
-  max) or `console` for debug-console help commands.
+  max) or `legacy` for debug-console help commands.
 - `Esc` closes autocomplete first; press it again to close chat.
 - Command output appears above chat. Opening the output and running any command scrolls it to
   the bottom; the mouse wheel scrolls it manually in between. Chat stays open and focused after a

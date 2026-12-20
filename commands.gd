@@ -9,7 +9,7 @@ const _ARG_KEYS := ["name", "type", "default", "choices"]
 const _NUMBER_NAMES := ["amount", "hour", "count", "seconds", "n", "number", "radius"]
 const _COORDINATE_NAMES := ["x", "y", "z"]
 const _HINT_MAX := 10
-const _HELP_SOURCE := "console"
+const _HELP_SOURCE := "legacy"
 
 static var _registered: Dictionary = {}
 static var _sources: Dictionary = {}

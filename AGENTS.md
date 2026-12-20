@@ -38,7 +38,7 @@ Player-facing usage lives in `README.md`.
   - `help_text(...)` combines registered and help-derived commands for `/help`.
 - `overlay.gd` — display-only autocomplete and output UI attached under the chat `CanvasLayer`:
   - suggestion list shows at most 7 rows (`MAX_VISIBLE_ROWS`), scrolls, supports click/wheel;
-  - command rows show a 10-character-max source hint on the right (`mod_id` or `console`);
+  - command rows show a 10-character-max source hint on the right (`mod_id` or `legacy`);
   - output `RichTextLabel` is capped at 12000 chars (keeps last 8000), scrolls to bottom when
     opened and on every append, supports manual wheel scrolling between commands;
   - panels are gap-free (`STACK_BOTTOM = -150`, separation 0), join `caption_clearance` while
@@ -113,7 +113,7 @@ Player-facing usage lives in `README.md`.
   find `pony_ids()`/`resolve_pony()` (`Argument._pony_console`). Do not bypass proxies for
   execution; unknown/mod console commands must keep working.
 - Source hints: `_sources[command_name]` stores the registering `mod_id`; help-derived commands
-  use `console`; truncate to 10 characters with `…` when longer.
+  use `legacy`; truncate to 10 characters with `…` when longer.
 - Limits: commands absent from console `help` are not suggested unless registered via API;
   `number`/`string` have no completion candidates; coordinates require names `x`, `y`, `z`;
   help parsing is best-effort for complex usages.

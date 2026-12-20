@@ -723,9 +723,9 @@ func run() -> void:
 	_check(_all_row_keys(all_rows), "suggestion rows keep text/value/kind/hint")
 	var console_hints := true
 	for row: Variant in all_rows:
-		if str((row as Dictionary).get("hint", "")) != "console":
+		if str((row as Dictionary).get("hint", "")) != "legacy":
 			console_hints = false
-	_check(console_hints, "help-derived command rows use the console source hint")
+	_check(console_hints, "help-derived command rows use the legacy source hint")
 	_check(
 		all_rows.size() > 0
 		and str((all_rows[0] as Dictionary).get("text", "")) == "/bits [amount]"
