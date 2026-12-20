@@ -463,10 +463,11 @@ func _on_submit(text: String, chat: Node) -> void:
 	else:
 		dlg.overlay.call("hide_suggestions")
 		field.clear()
-		if command == "clear":
+		var overridden: bool = COMMANDS.is_registered(command)
+		if command == "clear" and not overridden:
 			dlg.overlay.call("clear_output")
 			_refocus(dlg)
-		elif command == "close" or command == "exit":
+		elif (command == "close" or command == "exit") and not overridden:
 			dlg.refocus_seq += 1
 			if chat.has_method("_close"):
 				chat.call("_close")
@@ -480,13 +481,13 @@ func _on_submit(text: String, chat: Node) -> void:
 			var position: Vector3 = _position_for(chat, console)
 			dlg.busy = true
 			var closed_chat: bool = false
-			if command == "textures" and chat.has_method("_close"):
+			if command == "textures" and not overridden and chat.has_method("_close"):
 				chat.call("_close")
 				closed_chat = not chat.visible
 				if closed_chat:
 					dlg.refocus_seq += 1
 			var reply_value: Variant = null
-			if command == "help":
+			if command == "help" and not overridden:
 				if not _help_loaded or _help_console_id != console.get_instance_id():
 					var help_reply: String = str(await console.call("execute", "help"))
 					if is_instance_valid(console) and console.is_inside_tree():

@@ -131,8 +131,6 @@ Run all Godot commands from the mod root or with an explicit project path:
 - Lint config is `.gdlintrc`. `gdlint` 4.5.0 over every `.gd` file must pass.
 - Keep source text and new files tracked before building; `scripts/build_manifest.py` uses
   `git ls-files --cached --others --exclude-standard`.
-- Nested repo identity: `rumpcrusader <rump@example.com>`; remote
-  `origin git@github-horsefucker:rumpcrusader/chat_commands.git`.
 - Commit locally; do not push or tag unless the maintainer asks.
 
 ### Checks

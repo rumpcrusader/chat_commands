@@ -684,6 +684,10 @@ func run() -> void:
 		and dispatch.calls.is_empty(),
 		"registered command overrides help-derived command dispatch"
 	)
+	_check(
+		COMMANDS.is_registered("weather") and COMMANDS.is_registered("WEATHER"),
+		"is_registered reports mod-registered overrides case-insensitively"
+	)
 	var override_rows: Array = COMMANDS.suggestions(dispatch_entries, "/wea", dispatch, pos)
 	_check(
 		override_rows.size() == 1
@@ -707,7 +711,8 @@ func run() -> void:
 	COMMANDS._clear_registered_for_tests()
 	_check(
 		(await COMMANDS.execute(dispatch_entries, "weather clear", dispatch, pos))
-		== "console:weather clear",
+		== "console:weather clear"
+		and not COMMANDS.is_registered("weather"),
 		"clearing registered commands restores help-derived dispatch"
 	)
 

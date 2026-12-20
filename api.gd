@@ -7,7 +7,7 @@ const _COMMANDS := preload("res://mods/chat_commands/commands.gd")
 ## Add this mod as a dependency in your mod.json (the game loads dependencies first and refuses
 ## your mod if Chat Commands is missing or too old):
 ##
-##     "depends": {"chat_commands": ">=0.1.0"}
+##     "depends": {"chat_commands": ">=1.0.0"}
 ##
 ## Preload only this file; do not reach into command.gd, argument.gd or commands.gd:
 ##
@@ -62,6 +62,5 @@ const _COMMANDS := preload("res://mods/chat_commands/commands.gd")
 ## clear push_warning for invalid data (bad owner/name/callable/help, unknown type, bad choices,
 ## mismatched default, coordinate not named x/y/z, or a required argument after an optional one).
 ## Re-registering a name replaces the earlier registration for the rest of the session.
-
 static func register_command(mod_id, name, callable, args = [], help = ""):
 	return _COMMANDS.add_command(mod_id, name, callable, args, help)

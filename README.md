@@ -31,7 +31,7 @@ Examples: `/weather clear`, `/season summer`, `/spawn <pony>`, `/help`.
 - Desktop + AI chat only (the chat box does not exist in VR or with `--no-ai`).
 - Developer tools must be enabled (the same gate as the debug console, in Settings). With them
   off, `/...` is sent as ordinary chat.
-- Console commands appear in autocomplete only when the debug console's `help` lists them; those
+- Standard console commands appear in autocomplete only when the debug console's `help` lists them; those
   commands keep their normal console behavior.
 - Argument suggestions cover the game's built-in choices and typed arguments of commands
   registered through the mod API. Free-form numbers and strings are typed by hand.

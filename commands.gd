@@ -180,6 +180,11 @@ static func help_text(help_entries: Array) -> String:
 	return "\n".join(lines)
 
 
+## True when a mod-registered command with this name overrides any console command.
+static func is_registered(command_name: String) -> bool:
+	return _registered.has(command_name.to_lower())
+
+
 static func _clear_registered_for_tests() -> void:
 	_registered.clear()
 	_sources.clear()
